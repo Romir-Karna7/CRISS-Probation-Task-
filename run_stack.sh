@@ -2,7 +2,7 @@
 
 # Function to cleanly kill all background processes when Ctrl+C is pressed
 cleanup() {
-    echo -e "\n[INFO] Ctrl+C detected. Shutting down all ROS 2 nodes in this terminal..."
+    echo -e "\n[INFO] Ctrl+C detected. Shutting down all ROS 2 nodes..."
     kill 0
     exit
 }
@@ -11,26 +11,30 @@ cleanup() {
 trap cleanup SIGINT SIGTERM
 
 echo "[INFO] Starting Husarion UGV Gazebo Simulation..."
-ros2 launch husarion_ugv_gazebo simulation.launch.py &
-sleep 5 # Wait for Gazebo to spin up
-
-echo "[INFO] Starting SLAM..."
-ros2 launch slam slam_launch.py use_sim_time:=true &
-sleep 5
-
-echo "[INFO] Starting Navigation..."
-ros2 launch slam nav_launch.py use_sim_time:=true &
-sleep 2
+ros2 launch husarion_ugv_gazebo simulation.launch.py use_sim_time:=true &
+sleep 20 # Wait for Gazebo to spin up
 
 echo "[INFO] Starting Twist Stamper..."
 ros2 run twist_stamper twist_stamper --ros-args -r cmd_vel_in:=cmd_vel_unstamped -r cmd_vel_out:=cmd_vel -p use_sim_time:=true &
+sleep 5
+
+echo "[INFO] Starting SLAM..."
+ros2 launch slam slam_launch.py use_sim_time:=true &
+sleep 10 # <--- Increased to 5 seconds gap here
+
+
+gnome-terminal -- bash -c "ros2 launch slam nav_launch.py use_sim_time:=true; exec bash"
+echo "[INFO] Starting Navigation..."
+
+sleep 10
+
+
 
 echo "[INFO] Starting Cameras..."
 ros2 launch slam all_cam_launch.py use_sim_time:=true &
 
-echo "[INFO] Starting Aruco Navigation in a NEW terminal..."
-# Launching in a new GNOME terminal. 
-# 'exec bash' ensures the window stays open after you stop the node so you can read the final logs.
+sleep 10
+
 gnome-terminal -- bash -c "ros2 run slam aruco_nav.py --ros-args -p use_sim_time:=true; exec bash"
 
 echo "[INFO] Main stack launched successfully!"
