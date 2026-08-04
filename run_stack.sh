@@ -20,7 +20,7 @@ ros2 launch slam slam_launch.py use_sim_time:=true &
 sleep 10 
 
 
-gnome-terminal -- bash -c "ros2 launch slam nav_launch.py use_sim_time:=true; exec bash"
+gnome-terminal -- bash -c "ros2 launch slam nav_launch.py use_sim_time:=true; exec bash" # to open a new terminal to display nav2 
 echo "[INFO] Starting Navigation..."
 
 sleep 10
@@ -32,7 +32,7 @@ ros2 launch slam all_cam_launch.py use_sim_time:=true &
 
 sleep 10
 
-gnome-terminal -- bash -c "ros2 run slam aruco_nav.py --ros-args -p use_sim_time:=true; exec bash"
+gnome-terminal -- bash -c "ros2 run slam aruco_nav.py --ros-args -p use_sim_time:=true; exec bash" # to open new terminal to display aruco
 
 echo "[INFO] Main stack launched successfully!"
 echo "[INFO] Press Ctrl+C in this terminal to shut down Gazebo and Nav2."
