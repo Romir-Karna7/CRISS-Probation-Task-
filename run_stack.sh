@@ -9,7 +9,9 @@ trap cleanup SIGINT SIGTERM
 
 echo "[INFO] Starting Husarion UGV Gazebo Simulation..."
 ros2 launch husarion_ugv_gazebo simulation.launch.py use_sim_time:=true &
-sleep 20
+sleep 5
+ros2 service call /hardware/e_stop_reset std_srvs/srv/Trigger &
+sleep 15
 
 echo "[INFO] Starting Twist Stamper..."
 ros2 run twist_stamper twist_stamper --ros-args -r cmd_vel_in:=cmd_vel_unstamped -r cmd_vel_out:=cmd_vel -p use_sim_time:=true &
