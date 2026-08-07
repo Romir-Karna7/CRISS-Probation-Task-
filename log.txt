@@ -1,0 +1,71 @@
+cd ~/husarion_ws
+
+Terminal 2 - pointcloud_to_laserscan
+ros2 run pointcloud_to_laserscan pointcloud_to_laserscan_node \
+  --ros-args -p use_sim_time:=true -p target_frame:=lidar_velodyne \
+  -p min_height:=-0.2 -p max_height:=1.2 \
+  -p range_min:=0.5 -p range_max:=10.0 \
+  --remap cloud_in:=/lidar/velodyne_points --remap scan:=/scan
+
+Terminal 3 - slam_toolbox
+ros2 launch slam_toolbox online_async_launch.py \
+  use_sim_time:=true params_file:=/home/razqen/nav2_params.yaml
+
+Terminal 4 - Nav2
+ros2 launch ~/navigation_launch.py \
+  use_sim_time:=true params_file:=/home/razqen/nav2_params.yaml
+
+Terminal 5 - explore_lite
+ros2 launch explore_lite explore.launch.py \
+  use_sim_time:=true params_file:=/home/razqen/explore_params.yaml
+  
+python3 ~/aruco_boundary_node.py
+python3 ~/imu_safety_node.py
+python3 ~/exploration_node.py
+python3 ~/landmark_detection_node.py
+python3 ~/landmark_localization_node.py
+python3 ~/landmark_logger_node.py
+python3 ~/landmark_logger_node.py --ros-args -p clear_on_start:=true
+
+ros2 launch husarion_ugv_gazebo simulation.launch.py gz_headless_mode:=True
+ros2 service call /hardware/e_stop_reset std_srvs/srv/Trigger
+ros2 run twist_stamper twist_stamper --ros-args -r cmd_vel_in:=cmd_vel_unstamped -r cmd_vel_out:=cmd_vel -p use_sim_time:=true
+ros2 run pointcloud_to_laserscan pointcloud_to_laserscan_node --ros-args -p use_sim_time:=true -p target_frame:=lidar_velodyne -p min_height:=-0.2 -p max_height:=1.2 -p range_min:=0.5 -p range_max:=10.0 --remap cloud_in:=/lidar/velodyne_points --remap scan:=/scan
+ros2 launch slam slam_launch.py use_sim_time:=true
+ros2 launch slam nav_launch.py use_sim_time:=true
+ros2 launch slam all_cam_launch.py use_sim_time:=true
+ros2 run slam aruco_nav.py --ros-args --remap use_sim_time:=true
+ros2 launch slam landmark_launch.py use_sim_time:=true
+
+ros2 topic echo /aruco/detected_markers
+
+distrobox enter jazzy
+bash
+cd ~/husarion_ws && source install/setup.bash
+
+sudo apt install -y \
+  ros-jazzy-desktop \
+  ros-dev-tools \
+  ros-jazzy-tf2-ros \
+  ros-jazzy-tf2-geometry-msgs \
+  ros-jazzy-tf-transformations \
+  ros-jazzy-cv-bridge \
+  ros-jazzy-message-filters \
+  ros-jazzy-aruco-msgs \
+  ros-jazzy-slam-toolbox \
+  ros-jazzy-navigation2 \
+  ros-jazzy-nav2-bringup \
+  ros-jazzy-pointcloud-to-laserscan \
+  ros-jazzy-twist-stamper \
+  python3-pip \
+  python3-opencv
+
+pip install --break-system-packages "numpy<2"
+pip install --break-system-packages ultralytics
+pip install --break-system-packages "git+https://github.com/ultralytics/CLIP.git"
+pip uninstall -y --break-system-packages opencv-contrib-python opencv-python
+pip install --break-system-packages --force-reinstall "numpy<2"
+
+
+the newer husarion_ugv_gazebo bridges cameras as /cam_<name>/... instead of the old /<name>_cam/...
+/lidar/velodyne_points was changed to /velodyne_points
