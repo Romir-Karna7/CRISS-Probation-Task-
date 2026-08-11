@@ -44,12 +44,11 @@ from mars_msgs.msg import LocalizedLandmark
 SAVE_DIR = os.path.expanduser("~/mission_data")
 
 PATH_LOG_INTERVAL_S = 1.0
+MAX_PATH_POINTS = 10000
 
 BOUNDARY_MARKER_RADIUS_M = 1.0
 
-# per-camera cooldown
 CAMERA_DEDUP_WINDOW_S = 5.0
-
 
 class LandmarkLoggerNode(Node):
 
@@ -143,11 +142,16 @@ class LandmarkLoggerNode(Node):
         if now - self.last_path_log_time < PATH_LOG_INTERVAL_S:
             return
         self.last_path_log_time = now
-        x = msg.pose.pose.position.x
-        y = msg.pose.pose.position.y
-        path = self._read_json(self.path_file)
-        path.append({"timestamp": now, "x": x, "y": y})
-        self._write_json(self.path_file, path)
+        x, y = msg.pose.pose.position.x, msg.pose.pose.position.y
+        
+        try:
+            path = self._read_json(self.path_file)
+            if len(path) >= MAX_PATH_POINTS:
+                path = path[-MAX_PATH_POINTS:]
+            path.append({"timestamp": now, "x": x, "y": y})
+            self._write_json(self.path_file, path)
+        except Exception as e:
+            self.get_logger().error(f"Failed to log path: {e}")
 
     def _landmark_callback(self, loc: LocalizedLandmark):
         now = loc.stamp.sec + loc.stamp.nanosec * 1e-9
@@ -208,12 +212,19 @@ class LandmarkLoggerNode(Node):
             self.get_logger().error(f"Failed to save snapshot: {e}")
 
     def _write_json(self, filepath: str, data):
-        with open(filepath, "w") as f:
-            json.dump(data, f, indent=2)
+        try:
+            with open(filepath, "w") as f:
+                json.dump(data, f, indent=2)
+        except IOError as e:
+            self.get_logger().error(f"Failed to write {filepath}: {e}")
 
     def _read_json(self, filepath: str):
-        with open(filepath, "r") as f:
-            return json.load(f)
+        try:
+            with open(filepath, "r") as f:
+                return json.load(f)
+        except (IOError, json.JSONDecodeError) as e:
+            self.get_logger().error(f"Failed to read {filepath}: {e}")
+            return []
 
 
 def main(args=None):
