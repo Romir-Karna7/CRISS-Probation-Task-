@@ -35,32 +35,18 @@ from mars_msgs.msg import LandmarkDetection
 from mars_msgs.msg import LocalizedLandmark
 
 DEDUP_DISTANCE_M = 1.0
+MAX_KNOWN_LANDMARKS = 1000
 
 TARGET_FRAME = "map"
 
+CAMERA_NAMES = ["front", "left", "rear", "right"]
 CAMERA_CONFIG = {
-    "front": {
-        "pointcloud_topic": "/cam_front/depth/color/points",
-        "frame_id":         "front_cam_depth_optical_frame",
-    },
-    "left": {
-        "pointcloud_topic": "/cam_left/depth/color/points",
-        "frame_id":         "left_cam_depth_optical_frame",
-    },
-    "rear": {
-        "pointcloud_topic": "/cam_rear/depth/color/points",
-        "frame_id":         "rear_cam_depth_optical_frame",
-    },
-    "right": {
-        "pointcloud_topic": "/cam_right/depth/color/points",
-        "frame_id":         "right_cam_depth_optical_frame",
-    },
+    cam: {
+        "pointcloud_topic": f"/cam_{cam}/depth/color/points",
+        "frame_id": f"{cam}_cam_depth_optical_frame",
+    }
+    for cam in CAMERA_NAMES
 }
-
-POINT_STEP   = 16
-X_OFFSET     = 0
-Y_OFFSET     = 4
-Z_OFFSET     = 8
 
 
 class LandmarkLocalizationNode(Node):
@@ -140,7 +126,7 @@ class LandmarkLocalizationNode(Node):
 
         point_in_cam = PointStamped()
         point_in_cam.header.stamp = rclpy.time.Time().to_msg()
-        point_in_cam.header.frame_id = cloud_msg.header.frame_id  # depth optical frame
+        point_in_cam.header.frame_id = cloud_msg.header.frame_id
         point_in_cam.point           = centroid
 
         try:
@@ -165,6 +151,9 @@ class LandmarkLocalizationNode(Node):
             )
             return
 
+        if len(self.known_landmarks) >= MAX_KNOWN_LANDMARKS:
+            self.known_landmarks.pop(0)
+        
         self.known_landmarks.append({
             "class_name": det.class_name,
             "x": final_pos.x,
@@ -182,43 +171,27 @@ class LandmarkLocalizationNode(Node):
         loc.stamp        = det.stamp
         self.pub.publish(loc)
 
-    def _extract_centroid(
-        self,
-        cloud_msg: PointCloud2,
-        x1: int, y1: int,
-        x2: int, y2: int,
-    ):
-
-        width      = cloud_msg.width
+    def _extract_centroid(self, cloud_msg: PointCloud2, x1: int, y1: int, x2: int, y2: int):
+        """Extract 3D centroid from pointcloud within bounding box."""
+        width = cloud_msg.width
         point_step = cloud_msg.point_step
-        raw        = cloud_msg.data
+        raw = cloud_msg.data
 
-        # clamp bbox to image bounds
-        x1 = max(0, x1)
-        y1 = max(0, y1)
-        x2 = min(width - 1, x2)
-        y2 = min(cloud_msg.height - 1, y2)
+        x1, y1 = max(0, x1), max(0, y1)
+        x2, y2 = min(width - 1, x2), min(cloud_msg.height - 1, y2)
 
-        sum_x = 0.0
-        sum_y = 0.0
-        sum_z = 0.0
-        count = 0
+        sum_x, sum_y, sum_z, count = 0.0, 0.0, 0.0, 0
 
         for row in range(y1, y2 + 1):
             for col in range(x1, x2 + 1):
                 offset = (row * width + col) * point_step
-
                 x, y, z = struct.unpack_from("fff", raw, offset)
 
-                if not math.isfinite(x) or not math.isfinite(y) or not math.isfinite(z):
-                    continue
-                if z <= 0.0:
-                    continue
-
-                sum_x += x
-                sum_y += y
-                sum_z += z
-                count += 1
+                if math.isfinite(x) and math.isfinite(y) and math.isfinite(z) and z > 0.0:
+                    sum_x += x
+                    sum_y += y
+                    sum_z += z
+                    count += 1
 
         if count == 0:
             return None
@@ -227,11 +200,13 @@ class LandmarkLocalizationNode(Node):
         centroid.x = sum_x / count
         centroid.y = sum_y / count
         centroid.z = sum_z / count
-
         return centroid
 
     def _is_duplicate(self, class_name: str, position: Point) -> bool:
         for known in self.known_landmarks:
+            if known["class_name"] != class_name:
+                continue
+            
             dist = math.sqrt(
                 (position.x - known["x"]) ** 2 +
                 (position.y - known["y"]) ** 2 +
