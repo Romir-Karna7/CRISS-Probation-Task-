@@ -45,11 +45,11 @@ def generate_launch_description():
         executable='pointcloud_to_laserscan_node',
         name='pointcloud_to_laserscan',
         remappings=[
-            ('cloud_in', '/velodyne_points'),
+            ('cloud_in', '/velodyne_points'), # default is cloud_in topic but in husarian its /velodyne_points topic
             ('scan', '/scan')
         ],
         parameters=[{
-            'target_frame': 'base_link',
+            'target_frame': 'base_link', # all transform w.r.t base_link
             'use_sim_time': use_sim_time,
             'min_height': 0.10,  # to ignore the ground 
             'max_height': 1.5,   # to ignore any object above the robots head
